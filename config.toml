@@ -8,7 +8,7 @@ language = "zh-CN"
 
 # Leave empty to auto-detect from GitHub Actions environment (GITHUB_REPOSITORY).
 # Example override: "https://yourname.github.io/rss-tg"
-base_url = ""
+base_url = "https://augists.top/TG-rss"
 
 # URL mode when base_url is empty:
 # - "pages": https://<owner>.github.io/<repo>  (recommended; enable GitHub Pages on gh-pages branch)
