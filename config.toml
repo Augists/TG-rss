@@ -1,0 +1,54 @@
+# Telegram Public Channel -> RSS Configuration
+# Edit this file and push to GitHub; Actions will automatically rebuild your feeds.
+
+[site]
+title = "Augists 新闻订阅"
+description = "通过 GitHub Actions 自动同步的 Telegram 公开频道 RSS 订阅"
+language = "zh-CN"
+
+# Leave empty to auto-detect from GitHub Actions environment (GITHUB_REPOSITORY).
+# Example override: "https://yourname.github.io/rss-tg"
+base_url = ""
+
+# URL mode when base_url is empty:
+# - "pages": https://<owner>.github.io/<repo>  (recommended; enable GitHub Pages on gh-pages branch)
+# - "raw":   https://raw.githubusercontent.com/<owner>/<repo>/gh-pages  (if company blocks github.io)
+# Note: both URLs serve the exact same files on the gh-pages branch.
+url_mode = "pages"
+
+# Optional custom domain for GitHub Pages (writes dist/CNAME automatically if set)
+custom_domain = ""
+
+[fetch]
+# Maximum number of posts kept per channel
+max_items = 60
+# Maximum pages (~20 posts per page) to crawl when backfilling history
+max_pages = 3
+# HTTP request timeout in seconds
+timeout = 20
+# Expand telegra.ph links directly into the RSS item body
+# (Very useful when corporate networks block telegra.ph as well as t.me)
+expand_telegraph = true
+# Max Telegraph articles expanded per post
+max_telegraph_per_post = 2
+
+[media]
+# Mirror images (photos, video thumbnails, link preview thumbs, channel avatars, Telegraph images)
+# into gh-pages so RSS readers on networks that block Telegram CDN can still display images.
+# gh-pages uses single orphan commits so Git history will never grow.
+mirror_images = true
+# Skip mirroring any single image larger than this limit (MB)
+max_image_size_mb = 5.0
+# Keep total mirrored media cache under this budget (MB), keeping newest posts first
+max_total_cache_mb = 80.0
+# Concurrent image download workers
+workers = 6
+
+# --- Channels ---
+# Add as many [[channels]] blocks as you like.
+
+[[channels]]
+username = "Augists"
+# Optional overrides (auto-fetched from Telegram if omitted):
+# title = "Augists新闻精选"
+# slug = "augists"

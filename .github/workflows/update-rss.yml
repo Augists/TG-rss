@@ -1,0 +1,117 @@
+name: Update Telegram RSS
+
+on:
+  schedule:
+    # Run every 30 minutes (UTC). Adjust to */15 * * * * or 0 * * * * as desired.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Force publish to gh-pages even if no posts changed"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "config.toml"
+      - "scripts/**"
+      - "tg_rss/**"
+      - ".github/workflows/update-rss.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-rss-build
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      # Optional: override via Repository Variables in Settings -> Secrets and variables -> Actions
+      RSS_BASE_URL: ${{ vars.RSS_BASE_URL }}
+      RSS_URL_MODE: ${{ vars.RSS_URL_MODE }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore previous gh-pages state & media cache
+        id: prev
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch --depth=1 origin gh-pages
+            mkdir -p _prev
+            git archive origin/gh-pages | tar -x -C _prev
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Restored previous gh-pages snapshot."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No existing gh-pages branch yet (first run)."
+          fi
+
+      - name: Build RSS feeds
+        id: build
+        run: |
+          ARGS="--config config.toml --out-dir dist"
+          if [ "${{ steps.prev.outputs.exists }}" = "true" ]; then
+            ARGS="$ARGS --prev-dir _prev"
+          fi
+          if [ "${{ inputs.force_rebuild }}" = "true" ] || [ "${{ steps.prev.outputs.exists }}" != "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          python3 scripts/build_rss.py $ARGS
+
+      - name: Publish dist/ to gh-pages (single orphan commit, zero history bloat)
+        if: steps.build.outputs.changed == 'true' || inputs.force_rebuild == true || steps.prev.outputs.exists != 'true'
+        run: |
+          cd dist
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(rss): update feeds ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin gh-pages
+
+      - name: Write job summary
+        run: |
+          BASE="${{ steps.build.outputs.base_url }}"
+          RAW_BASE="https://raw.githubusercontent.com/${{ github.repository }}/gh-pages"
+          {
+            echo "### Telegram RSS Build Summary"
+            echo ""
+            echo "- **Changed & Published**: \`${{ steps.build.outputs.changed }}\`"
+            echo "- **Channels**: ${{ steps.build.outputs.channels_count }}"
+            echo "- **Posts**: ${{ steps.build.outputs.total_posts }}"
+            echo "- **Mirrored Images**: ${{ steps.build.outputs.mirrored_images }}"
+            if [ -n "$BASE" ]; then
+              echo ""
+              echo "#### Subscription URLs (GitHub Pages)"
+              echo "- Web Preview: $BASE/"
+              echo "- OPML: \`$BASE/feeds.opml\`"
+              for f in dist/feeds/*.xml; do
+                name=$(basename "$f")
+                case "$name" in
+                  *.atom.xml) continue ;;
+                esac
+                echo "- RSS (\`$name\`): \`$BASE/feeds/$name\`"
+              done
+            fi
+            echo ""
+            echo "#### Raw GitHub Fallback URLs"
+            for f in dist/feeds/*.xml; do
+              name=$(basename "$f")
+              case "$name" in
+                *.atom.xml) continue ;;
+              esac
+              echo "- Raw (\`$name\`): \`$RAW_BASE/feeds/$name\`"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
